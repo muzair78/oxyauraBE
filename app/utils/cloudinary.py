@@ -1,17 +1,19 @@
 import os
 import uuid
 
-from azure.storage.blob import BlobServiceClient, ContentSettings
+import cloudinary
+import cloudinary.uploader
 from dotenv import load_dotenv
 from fastapi import HTTPException, status
 
 load_dotenv()
 
-_connection_string = os.getenv("AZURE_STORAGE_CONNECTION_STRING")
-_container_name = os.getenv("AZURE_STORAGE_CONTAINER", "doctor-reports")
-
-blob_service_client = BlobServiceClient.from_connection_string(_connection_string)
-container_client = blob_service_client.get_container_client(_container_name)
+cloudinary.config(
+    cloud_name=os.getenv("CLOUDINARY_CLOUD_NAME"),
+    api_key=os.getenv("CLOUDINARY_API_KEY"),
+    api_secret=os.getenv("CLOUDINARY_API_SECRET"),
+    secure=True,
+)
 
 ALLOWED_MIME_TYPES = {
     "application/pdf",
@@ -27,7 +29,7 @@ MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
 def upload_document(file_bytes: bytes, filename: str, content_type: str) -> str:
     """
-    Upload a document to Azure Blob Storage and return the public URL.
+    Upload a document to Cloudinary and return its secure URL.
 
     Args:
         file_bytes: Raw file content
@@ -35,7 +37,7 @@ def upload_document(file_bytes: bytes, filename: str, content_type: str) -> str:
         content_type: MIME type of the file
 
     Returns:
-        URL of the uploaded blob
+        Secure URL of the uploaded document
     """
     if content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
@@ -49,21 +51,21 @@ def upload_document(file_bytes: bytes, filename: str, content_type: str) -> str:
             detail="File size exceeds the 10 MB limit.",
         )
 
-    # Use a UUID prefix to avoid name collisions
-    name, ext = os.path.splitext(filename)
-    blob_name = f"{name}_{uuid.uuid4().hex}{ext}"
+    # Use a UUID suffix to avoid name collisions
+    name, ext = os.path.splitext(os.path.basename(filename))
+    public_id = f"{name}_{uuid.uuid4().hex}{ext}"
 
     try:
-        blob_client = container_client.get_blob_client(blob_name)
-        blob_client.upload_blob(
+        result = cloudinary.uploader.upload(
             file_bytes,
+            public_id=public_id,
+            resource_type="auto",
             overwrite=False,
-            content_settings=ContentSettings(content_type=content_type),
         )
-        return blob_client.url
+        return result["secure_url"]
     except Exception as e:
-        print(f"[Azure Upload Error] {type(e).__name__}: {e}")
+        print(f"[Cloudinary Upload Error] {type(e).__name__}: {e}")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Azure Blob Storage upload failed: {str(e)}",
+            detail=f"Cloudinary upload failed: {str(e)}",
         )
