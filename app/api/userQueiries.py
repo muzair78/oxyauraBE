@@ -13,6 +13,7 @@ from app.db.connection import get_db
 from app.model.conversation import Conversation, Message
 from app.model.document_chunks import DocumentChunk
 from app.utils.embeddings import get_embedding
+from app.agents.graph import graph
 
 load_dotenv()
 
@@ -148,33 +149,20 @@ async def chat(
     )
     history = list(reversed(history_result.scalars().all()))
 
-    # 3. Embed the user's question
-    query_embedding = get_embedding(body.question.strip())
-
-    # 4. Retrieve top-K relevant chunks from user's reports
-    chunks = await retrieve_relevant_chunks(
-        query_embedding=query_embedding,
-        user_id=body.userId,
-        db=db,
+    # 3. Invoke LangGraph agentic workflow
+    formatted_history = [
+        {"role": msg.role, "content": msg.content}
+        for msg in history
+    ]
+    result = await graph.ainvoke(
+        {
+            "user_query": body.question.strip(),
+            "user_id": str(body.userId),
+            "history": formatted_history,
+        },
+        config={"configurable": {"db": db}},
     )
-
-    # 5. Build system prompt with retrieved context
-    system_prompt = build_prompt(chunks, body.question)
-
-    # 6. Build message history for LLM
-    lc_messages = [SystemMessage(content=system_prompt)]
-    for msg in history:
-        if msg.role == "user":
-            lc_messages.append(HumanMessage(content=msg.content))
-        else:
-            lc_messages.append(AIMessage(content=msg.content))
-
-    # Add current question
-    lc_messages.append(HumanMessage(content=body.question.strip()))
-
-    # 7. Call Groq LLM
-    response = await llm.ainvoke(lc_messages)
-    answer = response.content.strip()
+    answer = result["response"]
 
     # 8. Save user message and assistant reply to DB
     db.add(Message(conversationId=conversation.id, role="user", content=body.question.strip()))
