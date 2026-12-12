@@ -11,6 +11,7 @@ from app.schema.healthReadingsSchema import (
     HealthReadingResponse,
     HealthReadingUpdate,
 )
+from app.utils.vitals_checker import check_vitals
 
 
 router = APIRouter(
@@ -36,7 +37,8 @@ async def create_health_reading(
     db.add(reading)
     await db.commit()
     await db.refresh(reading)
-    return reading
+    alerts = check_vitals(reading)
+    return HealthReadingResponse.model_validate(reading).model_copy(update={"alerts": alerts})
 
 
 @router.get(
@@ -54,17 +56,40 @@ async def get_user_health_readings(
         select(HealthReading)
         .where(HealthReading.userId == user_id)
         .order_by(HealthReading.logged_at.desc())
-        .limit(1)
+        .limit(20)
     )
-    reading = result.scalar_one_or_none()
+    readings = result.scalars().all()
 
-    if not reading:
+    if not readings:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No health readings found for this user.",
         )
 
-    return reading
+    merged = HealthReadingResponse.model_validate(readings[0])
+    vital_fields = (
+        "weight_kg",
+        "bp_systolic",
+        "bp_diastolic",
+        "blood_sugar_mgdl",
+        "sugar_context",
+        "oxygen_spo2",
+        "heart_rate_bpm",
+    )
+    updates: dict = {}
+    for field in vital_fields:
+        if getattr(merged, field) is None:
+            for older in readings[1:]:
+                val = getattr(older, field)
+                if val is not None:
+                    updates[field] = val
+                    break
+
+    if updates:
+        merged = merged.model_copy(update=updates)
+
+    alerts = check_vitals(merged)
+    return merged.model_copy(update={"alerts": alerts})
 
 
 @router.get(

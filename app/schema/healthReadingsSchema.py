@@ -14,8 +14,16 @@ class HealthReadingCreate(BaseModel):
     sugar_context: Optional[str] = Field(None, pattern="^(fasting|before_meal|after_meal)$", description="Context of blood sugar reading")
     oxygen_spo2: Optional[Decimal] = Field(None, ge=0, le=100, description="Oxygen saturation percentage")
     heart_rate_bpm: Optional[int] = Field(None, ge=0, le=300, description="Heart rate in beats per minute")
+    body_temperature_c: Optional[Decimal] = Field(None, ge=30, le=45, description="Body temperature in °C")
     notes: Optional[str] = Field(None, max_length=255, description="Optional notes")
     logged_at: datetime = Field(..., description="Date and time of the measurement")
+
+
+class VitalAlert(BaseModel):
+    vital: str
+    value: str
+    status: str
+    normal_range: str
 
 
 class HealthReadingResponse(BaseModel):
@@ -28,9 +36,11 @@ class HealthReadingResponse(BaseModel):
     sugar_context: Optional[str] = None
     oxygen_spo2: Optional[Decimal] = None
     heart_rate_bpm: Optional[int] = None
+    body_temperature_c: Optional[Decimal] = None
     notes: Optional[str] = None
     logged_at: datetime
     created_at: datetime
+    alerts: list[VitalAlert] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,5 +53,6 @@ class HealthReadingUpdate(BaseModel):
     sugar_context: Optional[str] = Field(None, pattern="^(fasting|before_meal|after_meal)$")
     oxygen_spo2: Optional[Decimal] = Field(None, ge=0, le=100)
     heart_rate_bpm: Optional[int] = Field(None, ge=0, le=300)
+    body_temperature_c: Optional[Decimal] = Field(None, ge=30, le=45)
     notes: Optional[str] = Field(None, max_length=255)
     logged_at: Optional[datetime] = None

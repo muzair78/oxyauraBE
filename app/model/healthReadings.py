@@ -19,6 +19,7 @@ class HealthReading(Base):
     sugar_context = Column(String(30), nullable=True)           # 'fasting' | 'before_meal' | 'after_meal'
     oxygen_spo2 = Column(DECIMAL(4, 1), nullable=True)          # e.g. 98.5 %
     heart_rate_bpm = Column(Integer, nullable=True)             # e.g. 72 bpm
+    body_temperature_c = Column(DECIMAL(4, 1), nullable=True)   # e.g. 36.6 °C
     notes = Column(String(255), nullable=True)                  # optional entry notes
 
     logged_at = Column(DateTime(timezone=True), nullable=False) # user-selected measurement date/time
